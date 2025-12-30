@@ -1,0 +1,94 @@
+FROM nvidia/cuda:11.8.0-cudnn8-runtime-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+WORKDIR /workspace
+
+# System deps + Python 3.11
+
+RUN apt-get update && apt-get install -y \
+    python3.11 \
+    python3.11-dev \
+    python3.11-venv \
+    git \
+    build-essential \
+    ca-certificates \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+
+# Create venv
+
+RUN python3.11 -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Upgrade pip inside venv
+
+RUN pip install --upgrade pip setuptools wheel
+
+# PyTorch (CUDA 11.8, pip-only)
+
+RUN pip install \
+    torch==2.3.0 \
+    torchvision \
+    torchaudio \
+    --index-url https://download.pytorch.org/whl/cu118
+
+
+# Core scientific stack
+
+RUN pip install \
+    numpy==1.26.4 \
+    pandas==2.2.2 \
+    scipy \
+    scikit-learn==1.5.0 \
+    matplotlib==3.9.0 \
+    tqdm \
+    requests==2.32.3 \
+    ray \
+    mordred \
+    rdkit-pypi
+
+
+# PyTorch Geometric
+
+RUN pip install torch-scatter torch-sparse torch-cluster torch-spline-conv \
+    -f https://data.pyg.org/whl/torch-2.3.0+cu118.html && \
+    pip install torch-geometric
+
+
+# GuacaMol
+
+RUN pip install guacamol && \
+    python - <<EOF
+import site, pathlib
+
+for base in site.getsitepackages():
+    p = pathlib.Path(base) / "guacamol/utils/chemistry.py"
+    if p.exists():
+        p.write_text(
+            p.read_text().replace(
+                "from scipy import histogram",
+                "from numpy import histogram"
+            )
+        )
+        print("Guacamol patched at:", p)
+        break
+else:
+    raise RuntimeError("guacamol chemistry.py not found")
+EOF
+
+
+# xLSTM + mLSTM kernels
+
+RUN pip install xlstm mlstm_kernels
+
+# Jupyter
+
+RUN pip install jupyterlab ipywidgets
+
+# Project code
+
+COPY . .
+
+EXPOSE 8888
+CMD ["jupyter", "lab", "--ip=0.0.0.0", "--no-browser", "--allow-root"]
