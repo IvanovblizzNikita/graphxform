@@ -3,6 +3,7 @@ import os
 import pickle
 
 from model.molecule_transformer import MoleculeTransformer
+from model.molecule_graphxLSTM_optimised import SparseGraphGNN_mLSTM
 from molecule_design import MoleculeDesign
 
 os.environ["RAY_DEDUP_LOGS"] = "0"
@@ -221,6 +222,16 @@ def async_sbs_worker(config: Config, job_pool: JobPool, network_weights: dict,
 
         device = torch.device(device)
         network = MoleculeTransformer(config, device)
+        network = SparseGraphGNN_mLSTM(
+            config=config,
+            d_model=config.gnn_d_model,
+            num_gnn_layers=config.num_gnn_layers,
+            gnn_dropout=config.gnn_dropout,
+            gnn_use_jk=config.use_jumping_knowledge,
+            num_lstm_layers=config.num_mlstm_layers,
+            num_lstm_heads=config.mlstm_num_heads,
+            mode="inference",
+        )
         network.load_state_dict(network_weights)
         network.to(network.device)
         network.eval()
